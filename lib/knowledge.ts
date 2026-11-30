@@ -23,6 +23,24 @@ export function knowledgeKind(chunk: Pick<BookChunk, "source" | "distortionType"
   return "pattern";
 }
 
+/**
+ * Which CBT intervention the reflection question should perform for a reference.
+ * - "counter-evidence": test a negative conclusion (evidence against it, exceptions, a friend's view)
+ * - "micro-action":     shrink pressure/avoidance into one small step doable today in 5-10 minutes
+ * Decided here from the reference itself, so the model doesn't have to guess.
+ */
+export type Intervention = "counter-evidence" | "micro-action";
+
+// Beck / general techniques that are about doing, not re-thinking
+const BEHAVIORAL = /graded task|behavioral activation|activity monitoring|pleasure and mastery|problem-solving|motivation and action/i;
+
+export function interventionFor(chunk: Pick<BookChunk, "source" | "distortionType">): Intervention {
+  const kind = knowledgeKind(chunk);
+  if (kind === "principle") return "micro-action"; // Carnegie: one small step toward the other person
+  if (kind === "technique" && BEHAVIORAL.test(chunk.distortionType ?? "")) return "micro-action";
+  return "counter-evidence"; // Burns distortions, thought records, self-compassion, ...
+}
+
 /** "General — Self-Compassion" → "Self-Compassion" */
 export function displayLabel(distortionType = ""): string {
   return distortionType.replace(/^General\s*[—-]\s*/, "").trim();

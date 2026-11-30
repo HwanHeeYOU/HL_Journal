@@ -6,6 +6,7 @@ import ScreenHeader from "@/components/ui/ScreenHeader";
 import InsightPanel from "@/components/insight/InsightPanel";
 import { cn, formatEntryDateTime } from "@/lib/utils";
 import { MOOD_CONFIG } from "@/lib/moodConfig";
+import MoodEmoji from "@/components/ui/MoodEmoji";
 
 interface EntryDetail {
   id: string;
@@ -76,13 +77,13 @@ export default function EntryDetailView({ entryId, onBack }: Props) {
               {formatEntryDateTime(entry.createdAt)}
             </time>
 
-            <h2 className="text-[26px] font-semibold text-gray-900 leading-tight mt-1.5">{entry.title}</h2>
+            <h2 className="font-serif text-[28px] text-gray-900 leading-tight mt-1.5">{entry.title}</h2>
 
             {/* Mood + context chips */}
             <div className="flex flex-wrap items-center gap-1.5 mt-3">
               {mood && entry.mood !== "NotSure" && (
-                <span className={cn("flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-xs font-medium text-gray-700", mood.gradientClass)}>
-                  <mood.Icon className="w-5 h-5" />
+                <span className={cn("flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs font-medium text-gray-700", mood.gradientClass)}>
+                  <MoodEmoji mood={entry.mood} className="w-6 h-6" />
                   {mood.label}
                 </span>
               )}

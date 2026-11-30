@@ -28,7 +28,7 @@ inclusion: always
 - Content is mixed English / Korean; the app UI is English-only
 
 ### Two retrieval paths
-- `/api/context` — live suggestions while typing (debounce 1s, min 20 chars). Embedding + search only, no LLM. topK 2, min score 0.5
+- `/api/context` — live everyday hashtags while typing (debounce 0.9s, min 20 chars). `gemini-3.5-flash-lite` only, 3–4 tags, 1–2 words. No Pinecone, no CBT terms (server drops knowledge-base labels). CBT analysis happens only after Reflect
 - `/api/insight` — Socratic feedback on Reflect. Entry + user contexts → search topK 3, min score 0.5 → one LLM call with `responseSchema`. Stored in `CBTInsight`; reopened entries reuse it
 
 ### Feedback field rules

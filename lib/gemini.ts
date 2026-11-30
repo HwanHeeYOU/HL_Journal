@@ -12,7 +12,8 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 const TIMEOUT_MS = 30_000;
 
-function modelChain(): string[] {
+function modelChain(override?: string[]): string[] {
+  if (override?.length) return override;
   const primary = process.env.GEMINI_MODEL || "gemini-3.5-flash";
   return [...new Set([primary, "gemini-3.5-flash-lite"])];
 }
@@ -23,6 +24,10 @@ export interface GenerateOptions {
   schema?: Record<string, unknown>;
   temperature?: number;
   maxOutputTokens?: number;
+  /** Models to try in order — overrides the default chain (e.g. lite-only for fast calls) */
+  models?: string[];
+  /** Per-model timeout before falling back to the next model (default 30s) */
+  timeoutMs?: number;
 }
 
 class RetryableError extends Error {}
@@ -36,7 +41,7 @@ async function callModel(model: string, prompt: string, opts: GenerateOptions, j
     res = await fetch(`${API_BASE}/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
       body: JSON.stringify({
         ...(opts.systemInstruction && {
           systemInstruction: { parts: [{ text: opts.systemInstruction }] },
@@ -79,7 +84,7 @@ async function callModel(model: string, prompt: string, opts: GenerateOptions, j
 
 async function generate(prompt: string, opts: GenerateOptions, json: boolean): Promise<string> {
   let lastError: unknown;
-  for (const model of modelChain()) {
+  for (const model of modelChain(opts.models)) {
     try {
       return await callModel(model, prompt, opts, json);
     } catch (err) {

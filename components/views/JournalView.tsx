@@ -7,23 +7,15 @@ import { useUserId } from "@/hooks/useUserId";
 import { useJournalEntry } from "@/hooks/useJournalEntry";
 import { useContextSuggestions } from "@/hooks/useContextSuggestions";
 import ContextSection from "@/components/journal/ContextSection";
+import EntryTitleInput from "@/components/journal/EntryTitleInput";
 import VoiceInput from "@/components/journal/VoiceInput";
 import { useSpeechRecognition, appendTranscript } from "@/hooks/useSpeechRecognition";
-import {
-  IconAnxious, IconOverwhelmed, IconCalm,
-  IconSad, IconEnergetic, IconHopeful,
-} from "@/components/icons/MoodIcons";
-import type { MoodType, ReflectPayload } from "@/types";
+import MoodEmoji from "@/components/ui/MoodEmoji";
+import { checkInColors } from "@/lib/moodConfig";
+import { MOODS, type MoodType, type ReflectPayload } from "@/types";
 
 // ── Small mood selector shown at top of Journal tab ───────────────────────────
-const MOOD_OPTIONS: { id: MoodType; Icon: React.FC<{ className?: string }> }[] = [
-  { id: "Anxious",     Icon: IconAnxious },
-  { id: "Overwhelmed", Icon: IconOverwhelmed },
-  { id: "Calm",        Icon: IconCalm },
-  { id: "Sad",         Icon: IconSad },
-  { id: "Energetic",   Icon: IconEnergetic },
-  { id: "Hopeful",     Icon: IconHopeful },
-];
+const MOOD_OPTIONS: MoodType[] = MOODS;
 
 const GUIDED_PROMPTS: Record<string, string> = {
   Anxious:     "What is making you feel anxious right now?",
@@ -32,6 +24,8 @@ const GUIDED_PROMPTS: Record<string, string> = {
   Sad:         "What's been weighing on your mind?",
   Energetic:   "What's driving your energy today?",
   Hopeful:     "What are you looking forward to?",
+  Happy:       "What made today feel good?",
+  Angry:       "What is making you angry right now?",
 };
 
 interface Props {
@@ -88,7 +82,7 @@ export default function JournalView({ onReflect }: Props) {
 
       {/* Header */}
       <header className="flex items-center justify-between px-5 py-3">
-        <h1 className="text-base font-medium text-gray-900">Write a note</h1>
+        <h1 className="font-serif text-[22px] text-gray-900">Write a note</h1>
         <button aria-label="More options" className="p-1">
           <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-gray-400">
             <circle cx="5" cy="12" r="1.5" />
@@ -103,33 +97,63 @@ export default function JournalView({ onReflect }: Props) {
         <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
           Select emotion
         </p>
-        <div className="flex gap-2">
-          {MOOD_OPTIONS.map(({ id, Icon }) => (
-            <button
-              key={id}
-              onClick={() => selectMood(id)}
-              aria-label={id}
-              className={cn(
-                "flex-1 flex items-center justify-center py-2 rounded-xl border-2 transition-all",
-                mood === id
-                  ? "border-green-deep bg-green-card"
-                  : "border-transparent bg-gray-50"
-              )}
-            >
-              <Icon className="w-7 h-7" />
-            </button>
-          ))}
+        {/* 4 × 2: eight chips in one row would be ~37px each — too small to tap or label */}
+        <div className="grid grid-cols-4 gap-x-2 gap-y-2.5" role="radiogroup" aria-label="Select emotion">
+          {MOOD_OPTIONS.map((id) => {
+            const active = mood === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => selectMood(id)}
+                // min-w-0: equal columns even though "Overwhelmed" is wider than its column
+                className="group min-w-0 flex flex-col items-center gap-1"
+              >
+                <span
+                  className={cn(
+                    "w-full flex items-center justify-center py-1.5 rounded-2xl border-2 transition-all duration-200 ease-out",
+                    active ? "-translate-y-0.5" : "border-transparent bg-white/50 group-hover:bg-white/80"
+                  )}
+                  // Selected chip takes the mood's own pastel + a softened version of its label color
+                  style={
+                    active
+                      ? {
+                          backgroundColor: checkInColors(id).bg,
+                          borderColor: `${checkInColors(id).text}99`,
+                          boxShadow: `0 4px 12px -2px ${checkInColors(id).text}40`,
+                        }
+                      : undefined
+                  }
+                >
+                  <MoodEmoji
+                    mood={id}
+                    priority
+                    className={cn(
+                      "w-9 h-9 transition-all duration-200",
+                      // toned down until picked; vivid + slightly bigger when picked
+                      active ? "scale-105 opacity-100 saturate-100" : "opacity-55 saturate-[0.35]"
+                    )}
+                  />
+                </span>
+                {/*
+                  One line, never clipped: the label is centered and allowed to extend a few px
+                  past its column. Neighbors (Anxious, Calm) are short, so nothing overlaps.
+                */}
+                <span
+                  className={cn(
+                    "text-[10px] max-[359px]:text-[9px] leading-none tracking-tight whitespace-nowrap transition-colors duration-200",
+                    active ? "font-semibold" : "text-gray-400"
+                  )}
+                  style={active ? { color: checkInColors(id).text } : undefined}
+                >
+                  {id}
+                </span>
+              </button>
+            );
+          })}
         </div>
-
-        {/* Selected mood label */}
-        <motion.p
-          key={mood}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-xs text-green-deep font-medium mt-1.5 pl-1"
-        >
-          {mood}
-        </motion.p>
       </div>
 
       <div className="h-px bg-gray-100 mx-5" />
@@ -141,17 +165,17 @@ export default function JournalView({ onReflect }: Props) {
           <span className="text-xs text-gray-400">{saving ? "Saving..." : "Draft saved"}</span>
         </div>
 
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full text-[22px] font-semibold text-gray-900 bg-transparent border-none outline-none mb-4"
-          aria-label="Entry title"
-        />
+        <EntryTitleInput value={title} onChange={setTitle} />
 
         {/* Guided prompt */}
-        <div className="bg-lavender-card rounded-2xl px-4 py-3 mb-4">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-purple-400 mb-1">
+        <div
+          className="rounded-2xl px-4 py-3 mb-4 transition-colors duration-200"
+          style={{ backgroundColor: checkInColors(mood).bg }}
+        >
+          <p
+            className="text-[11px] font-semibold uppercase tracking-widest mb-1 transition-colors duration-200"
+            style={{ color: checkInColors(mood).text }}
+          >
             {mood.toUpperCase()} CHECK-IN
           </p>
           <motion.p

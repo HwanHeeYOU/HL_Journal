@@ -23,7 +23,7 @@ export default function InsightView({ entryId, entryText, mood, contexts, onBack
 
       <main className="flex-1 px-5 pt-2 space-y-5">
         <div>
-          <h2 className="text-[28px] font-semibold text-gray-900 leading-tight mb-1">Review Your Thoughts</h2>
+          <h2 className="font-serif text-[30px] text-gray-900 leading-[1.15] mb-1">Review Your Thoughts</h2>
           {subtitle && <p className="text-sm text-gray-400">{subtitle}</p>}
         </div>
 

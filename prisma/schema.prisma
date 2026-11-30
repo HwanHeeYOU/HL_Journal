@@ -62,6 +62,8 @@ enum Mood {
   Sad
   Energetic
   Hopeful
+  Happy
+  Angry
   NotSure
 }
 

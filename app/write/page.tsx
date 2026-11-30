@@ -17,6 +17,8 @@ const GUIDED_PROMPTS: Record<string, string> = {
   Sad: "What's been weighing on your mind?",
   Energetic: "What's driving your energy today?",
   Hopeful: "What are you looking forward to?",
+  Happy: "What made today feel good?",
+  Angry: "What is making you angry right now?",
   NotSure: "Just write — describe what's going on in your own words.",
 };
 

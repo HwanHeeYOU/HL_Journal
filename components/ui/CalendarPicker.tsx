@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { localDayKey } from "@/lib/dates";
 
 interface CalendarPickerProps {
   selectedDate: string | null;
@@ -23,7 +24,8 @@ export default function CalendarPicker({
 
   const firstDay = new Date(viewYear, viewMonth, 1).getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const todayStr = today.toISOString().split("T")[0];
+  // Local date — toISOString() is UTC and would mark today as "future" in KST mornings
+  const todayStr = localDayKey(today);
 
   const monthLabel = new Date(viewYear, viewMonth).toLocaleDateString("en-US", {
     month: "long",

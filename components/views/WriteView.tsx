@@ -6,6 +6,8 @@ import { useUserId } from "@/hooks/useUserId";
 import { useJournalEntry } from "@/hooks/useJournalEntry";
 import { useContextSuggestions } from "@/hooks/useContextSuggestions";
 import ContextSection from "@/components/journal/ContextSection";
+import { checkInColors } from "@/lib/moodConfig";
+import EntryTitleInput from "@/components/journal/EntryTitleInput";
 import VoiceInput from "@/components/journal/VoiceInput";
 import { useSpeechRecognition, appendTranscript } from "@/hooks/useSpeechRecognition";
 import type { MoodType, ReflectPayload } from "@/types";
@@ -17,6 +19,8 @@ const GUIDED_PROMPTS: Record<string, string> = {
   Sad:        "What's been weighing on your mind?",
   Energetic:  "What's driving your energy today?",
   Hopeful:    "What are you looking forward to?",
+  Happy:      "What made today feel good?",
+  Angry:      "What is making you angry right now?",
   NotSure:    "Just write — describe what's going on in your own words.",
 };
 
@@ -84,7 +88,7 @@ export default function WriteView({ mood, onBack, onReflect }: Props) {
             <path d="M19 12H5M12 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
-        <h1 className="text-base font-medium text-gray-900">Write a note</h1>
+        <h1 className="font-serif text-[22px] text-gray-900">Write a note</h1>
         <button aria-label="More options" className="p-1">
           <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-gray-400">
             <circle cx="5" cy="12" r="1.5" />
@@ -100,16 +104,16 @@ export default function WriteView({ mood, onBack, onReflect }: Props) {
           <span className="text-xs text-gray-400">{saving ? "Saving..." : "Draft saved"}</span>
         </div>
 
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full text-[24px] font-semibold text-gray-900 bg-transparent border-none outline-none mb-4"
-          aria-label="Entry title"
-        />
+        <EntryTitleInput value={title} onChange={setTitle} />
 
-        <div className="bg-lavender-card rounded-2xl px-4 py-3 mb-4">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-purple-400 mb-1">
+        <div
+          className="rounded-2xl px-4 py-3 mb-4 transition-colors duration-200"
+          style={{ backgroundColor: checkInColors(mood).bg }}
+        >
+          <p
+            className="text-[11px] font-semibold uppercase tracking-widest mb-1 transition-colors duration-200"
+            style={{ color: checkInColors(mood).text }}
+          >
             {mood === "NotSure" ? "OPEN JOURNAL" : `${mood.toUpperCase()} CHECK-IN`}
           </p>
           <p className="text-sm text-gray-800">{prompt}</p>

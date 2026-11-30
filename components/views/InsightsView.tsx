@@ -7,6 +7,7 @@ import JournalCardStack from "@/components/ui/JournalCardStack";
 import { cn } from "@/lib/utils";
 import { useUserId } from "@/hooks/useUserId";
 import { MOOD_CONFIG } from "@/lib/moodConfig";
+import { lastNDays, localDayKey, parseDayKey, windowBounds, type DayCell } from "@/lib/dates";
 import type { InsightStats } from "@/app/api/insights/route";
 
 type Period = "Week" | "Month";
@@ -31,10 +32,18 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
 
+  // ── Day window: ONE local-date array drives the title, axis, count and dots ──
+  // Week = today-6 … today (7 days), Month = today-29 … today, date = that one day.
+  // Recomputed on each render so it rolls over at local midnight.
+  const days: DayCell[] = selectedDate
+    ? [{ key: selectedDate, date: parseDayKey(selectedDate), day: parseDayKey(selectedDate).getDate() }]
+    : lastNDays(period === "Week" ? 7 : 30);
+  const windowKey = `${selectedDate ? "date" : period}:${days[0].key}:${days[days.length - 1].key}`;
+
   // ── Data cache: keep both week and month stats in memory ─────────────────────
   const cache = useRef<Partial<Record<string, InsightStats>>>({});
-  const currentKeyRef = useRef<string>("Week");
-  currentKeyRef.current = selectedDate ?? period;
+  const currentKeyRef = useRef<string>(windowKey);
+  currentKeyRef.current = windowKey;
   const [stats, setStats] = useState<InsightStats | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -52,7 +61,7 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
   const fetchStats = useCallback(async (revalidate = false) => {
     if (!userId) return;
 
-    const cacheKey = selectedDate ?? period;
+    const cacheKey = windowKey;
     const cached = cache.current[cacheKey];
     if (cached) {
       setStats(cached);
@@ -61,9 +70,8 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
 
     if (!cached) setLoading(true); // spinner only when there's nothing to show
     try {
-      const params = new URLSearchParams({ userId });
-      if (selectedDate) params.set("date", selectedDate);
-      else params.set("period", period.toLowerCase());
+      // Exact local-day bounds, so the server queries the same window the chart draws
+      const params = new URLSearchParams({ userId, ...windowBounds(days) });
 
       const res = await fetch(`/api/insights?${params}`);
       if (res.ok) {
@@ -75,7 +83,9 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
     } finally {
       if (!cached) setLoading(false);
     }
-  }, [userId, period, selectedDate]);
+    // `days` is derived from windowKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, windowKey]);
 
   // Fetch when shown; refresh each time the tab comes back into view
   // (a new entry may have been saved in Journal meanwhile)
@@ -92,31 +102,38 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
 
   // Invalidate cache when date filter cleared
   function handleDateSelect(date: string | null) {
-    if (!date) delete cache.current[selectedDate ?? ""];
+    if (!date && selectedDate) delete cache.current[`date:${selectedDate}:${selectedDate}`];
     setSelectedDate(date);
   }
 
+  // Title comes straight from the first / last cell of the same array as the axis
+  const fmtShort = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const rangeLabel = selectedDate
-    ? new Date(selectedDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
-    : stats
-    ? `${new Date(stats.dateRange.from).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(stats.dateRange.to).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
-    : "—";
+    ? days[0].date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+    : `${fmtShort(days[0].date)} – ${fmtShort(days[days.length - 1].date)}`;
 
-  const chartDays = period === "Week" && stats
-    ? Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(stats.dateRange.from);
-        d.setDate(d.getDate() + i);
-        return { day: d.getDate() };
-      })
-    : [];
+  // Bucket entries by local day key + mood. Entries outside the window are ignored,
+  // so the count and the dots are computed from exactly the same set.
+  const dayKeys = new Set(days.map((d) => d.key));
+  const inWindow = (stats?.entries ?? []).filter((e) => dayKeys.has(localDayKey(new Date(e.createdAt))));
+  const dotCounts = new Map<string, number>(); // `${mood}|${dayKey}` → entries
+  for (const e of inWindow) {
+    const k = `${e.mood}|${localDayKey(new Date(e.createdAt))}`;
+    dotCounts.set(k, (dotCounts.get(k) ?? 0) + 1);
+  }
+  const checkIns = inWindow.length;
+  // "Not sure" entries count as check-ins, so give them a row when present
+  const chartMoods = Object.entries(MOOD_CONFIG).filter(
+    ([m]) => m !== "NotSure" || inWindow.some((e) => e.mood === "NotSure")
+  );
 
-  const statsKey = selectedDate ?? period;
+  const statsKey = windowKey;
 
   return (
     <div className="flex flex-col min-h-dvh bg-cream pb-20 safe-top">
 
       <header className="flex items-center justify-between px-5 py-3">
-        <h1 className="text-xl font-semibold text-gray-900">Insights</h1>
+        <h1 className="font-serif text-[22px] text-gray-900">Insights</h1>
         <button
           aria-label="Open calendar"
           onClick={() => setShowCalendar(true)}
@@ -131,7 +148,7 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
       </header>
 
       <main className="flex-1 px-5 overflow-y-auto">
-        <h2 className="text-[26px] font-semibold text-gray-900 mb-4">Emotion history</h2>
+        <h2 className="font-serif text-[30px] leading-[1.15] text-gray-900 mb-4">Emotion history</h2>
 
         {/* Period toggle — carousel style */}
         {!selectedDate && (
@@ -199,37 +216,52 @@ export default function InsightsView({ isActive = true, onOpenEntry }: Props) {
                 <div className="bg-white rounded-2xl px-4 py-4 shadow-sm">
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-sm font-medium text-gray-900">{rangeLabel}</p>
-                    <p className="text-xs text-gray-400">{stats.totalCheckIns} check-ins</p>
+                    <p className="text-xs text-gray-400">{checkIns} check-ins</p>
                   </div>
                   <p className="text-xs text-gray-500 mb-3">Emotion trend</p>
                   <div className="relative">
-                    {Object.entries(MOOD_CONFIG)
-                      .filter(([m]) => m !== "NotSure")
-                      .map(([mood, config]) => {
-                        const dotsOnDays = new Set(
-                          stats.dotChartData.filter((d) => d.mood === mood).map((d) => d.day)
-                        );
-                        return (
-                          <div key={mood} className="flex items-center gap-2 mb-2.5">
-                            <span className="text-[11px] text-gray-500 w-24 shrink-0">{mood}</span>
-                            <div className="flex-1 flex items-center relative h-5">
-                              <div className="absolute inset-y-2.5 left-0 right-0 border-b border-gray-100" />
-                              {chartDays.map(({ day }) => (
-                                <div key={day} className="flex-1 flex justify-center">
-                                  {dotsOnDays.has(day) && (
-                                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: config.color }} />
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      })}
+                    {chartMoods.map(([mood, config]) => (
+                      <div key={mood} className="flex items-center gap-2 mb-2.5">
+                        <span className="text-[11px] text-gray-500 w-24 shrink-0">{config.label}</span>
+                        <div className="flex-1 flex items-center relative h-5">
+                          <div className="absolute inset-y-2.5 left-0 right-0 border-b border-gray-100" />
+                          {days.map(({ key }) => {
+                            const n = dotCounts.get(`${mood}|${key}`) ?? 0;
+                            return (
+                              <div key={key} className="relative flex-1 flex justify-center">
+                                {n > 0 && (
+                                  // Several check-ins with the same mood on one day → bigger dot with a count
+                                  <div
+                                    className={cn(
+                                      "rounded-full flex items-center justify-center",
+                                      n > 1 ? "w-4 h-4 text-[9px] font-semibold leading-none text-white" : "w-3 h-3"
+                                    )}
+                                    style={{ backgroundColor: config.color }}
+                                    aria-label={`${config.label}: ${n} on ${key}`}
+                                  >
+                                    {n > 1 ? n : null}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
                     <div className="flex items-center gap-2 mt-1">
                       <span className="w-24 shrink-0" />
                       <div className="flex-1 flex">
-                        {chartDays.map(({ day }) => (
-                          <div key={day} className="flex-1 text-center text-xs text-gray-400">{day}</div>
+                        {days.map(({ key, day }, i) => (
+                          <div
+                            key={key}
+                            className={cn(
+                              "flex-1 text-center text-xs",
+                              // last tick is always today
+                              i === days.length - 1 ? "font-semibold text-gray-700" : "text-gray-400"
+                            )}
+                          >
+                            {day}
+                          </div>
                         ))}
                       </div>
                     </div>

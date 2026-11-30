@@ -1,0 +1,10 @@
+.venv-tools
+.venv
+venv
+node_modules
+.next
+.git
+scripts
+assets-src
+public/characters/raw
+*.txt

@@ -13,6 +13,10 @@ dist/
 build/
 *.tsbuildinfo
 
+# Asset tooling (Python venv for scripts/convert_characters.py) and raw source videos
+.venv-tools/
+assets-src/
+
 # OS
 .DS_Store
 Thumbs.db

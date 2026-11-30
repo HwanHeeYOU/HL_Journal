@@ -1,4 +1,15 @@
-export type MoodType = "Anxious" | "Overwhelmed" | "Calm" | "Sad" | "Energetic" | "Hopeful";
+export type MoodType =
+  | "Anxious"
+  | "Overwhelmed"
+  | "Calm"
+  | "Sad"
+  | "Energetic"
+  | "Hopeful"
+  | "Happy"
+  | "Angry";
+
+/** Display order everywhere (mood pickers, charts) */
+export const MOODS: MoodType[] = ["Anxious", "Overwhelmed", "Calm", "Sad", "Energetic", "Hopeful", "Happy", "Angry"];
 
 export interface MoodOption {
   id: MoodType;
@@ -51,48 +62,39 @@ export interface BookChunk {
 export type KnowledgeKind = "pattern" | "technique" | "principle";
 
 /**
- * One reference card in the AI feedback.
+ * The RAG "prescription" card in the AI feedback.
  * - chunk / label / kind: from Pinecone metadata (never AI-generated)
- * - keyIdea, evidence, whyItRelates, reflectionQuestions: LLM-generated, English
+ * - keyIdea, evidence, whyItRelates, reflectionQuestion: LLM-generated, English, length-capped
  */
 export interface BookInsight {
   chunk: BookChunk;
   kind: KnowledgeKind;
   /** Display name of the pattern / technique / principle */
   label: string;
-  /** English paraphrase of the stored passage (shown as "Paraphrased from …") */
+  /** One-sentence English definition, paraphrased from the stored passage */
   keyIdea: string;
   /** The user's own words that illustrate this — verified to exist in the entry, else null */
   evidence: string | null;
-  /** 1–2 sentences connecting the passage to this entry */
+  /** At most 2 sentences / 35 words, in the author's perspective */
   whyItRelates: string;
-  /** Socratic questions adapted from the stored socraticQuestions — non-diagnostic */
-  reflectionQuestions: string[];
+  /** The single key Socratic question — non-diagnostic */
+  reflectionQuestion: string;
 }
+
+/** Bump when the stored shape changes; older rows are regenerated on next open */
+export const INSIGHT_FORMAT_VERSION = 2;
 
 export interface InsightResponse {
+  version: number;
+  /** One sentence, at most ~20 words */
   entrySummary: string;
-  /** Objective observation of the entry, 2–3 sentences */
-  analysis: string;
-  /** Empty array = no relevant material found; never force-fill */
+  /** At most one card. Empty = no relevant material found; never force-fill */
   insights: BookInsight[];
-  /** One final question tying the reflection together */
-  closingQuestion: string | null;
   /** Set only when the entry mentions self-harm or harm to others */
   safetyNote: string | null;
+  /** The user's one-line answer to the reflection question, if they left one */
+  reflectionAnswer: string | null;
   generatedAt: string;
-}
-
-/** Real-time suggestion shown under "What's on your mind?" while typing */
-export interface ContextSuggestion {
-  id: string;
-  label: string;
-  kind: KnowledgeKind;
-  /** English-only tags from the chunk */
-  tags: string[];
-  sourceTitle: string;
-  sourceAuthor: string;
-  score: number;
 }
 
 /** Passed from the journal editor to the insight screen after saving */

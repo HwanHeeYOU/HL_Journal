@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { MOOD_CONFIG } from "@/lib/moodConfig";
+import MoodEmoji from "@/components/ui/MoodEmoji";
 import type { InsightStats } from "@/app/api/insights/route";
 
 type Entry = InsightStats["entries"][number];
@@ -116,8 +117,7 @@ function EntryCard({
   onOpen: (entryId: string) => void;
   className?: string;
 }) {
-  const config = MOOD_CONFIG[entry.mood] ?? MOOD_CONFIG["Calm"];
-  const { Icon } = config;
+  const config = MOOD_CONFIG[entry.mood] ?? MOOD_CONFIG["NotSure"];
 
   const dateLabel = new Date(entry.createdAt).toLocaleDateString("en-US", {
     month: "short",
@@ -144,17 +144,12 @@ function EntryCard({
     >
       <motion.div
         whileTap={{ scale: 0.98 }}
-        className="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-50 flex items-start gap-3"
+        className="bg-white rounded-3xl pl-3 pr-4 py-3 shadow-sm border border-gray-50 flex items-start gap-3"
       >
-        {/* Mood icon */}
-        <div
-          className={cn(
-            "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-            config.gradientClass
-          )}
-        >
-          <Icon className="w-7 h-7" />
-        </div>
+        {/* Mood: 3D face on a pastel halo in the mood's own color */}
+        <span className={cn("p-1 rounded-full shrink-0", config.gradientClass)}>
+          <MoodEmoji mood={entry.mood} className="w-11 h-11 ring-white/80 ring-2" />
+        </span>
 
         {/* Content */}
         <div className="flex-1 min-w-0">

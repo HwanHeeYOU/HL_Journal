@@ -23,8 +23,10 @@ export interface InsightStats {
 }
 
 /**
- * GET /api/insights?userId=xxx&period=week|month&date=2026-11-04
- * Returns aggregated stats + entries for the given period or specific date.
+ * GET /api/insights?userId=xxx&from=ISO&to=ISO        (preferred — client's local day window)
+ * GET /api/insights?userId=xxx&period=week|month|all   (fallback, server timezone)
+ * GET /api/insights?userId=xxx&date=2026-11-04         (fallback, server timezone)
+ * Returns aggregated stats + entries for the range.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -40,7 +42,17 @@ export async function GET(req: NextRequest) {
     let from: Date;
     let to: Date;
 
-    if (dateParam) {
+    // Preferred: explicit instants from the client, computed in the user's local timezone.
+    // The server's own timezone (UTC in production) must not decide what "today" is.
+    const fromParam = searchParams.get("from");
+    const toParam = searchParams.get("to");
+    const fromDate = fromParam ? new Date(fromParam) : null;
+    const toDate = toParam ? new Date(toParam) : null;
+
+    if (fromDate && toDate && !isNaN(+fromDate) && !isNaN(+toDate) && fromDate <= toDate) {
+      from = fromDate;
+      to = toDate;
+    } else if (dateParam) {
       // Calendar picker: show entries for that specific day
       from = new Date(dateParam);
       from.setHours(0, 0, 0, 0);
@@ -52,8 +64,9 @@ export async function GET(req: NextRequest) {
         // Profile stats + data backup: every entry
         from = new Date(0);
       } else {
+        // Fallback (no from/to): today plus the previous 6 / 29 days — 7 / 30 days total
         from = new Date();
-        from.setDate(from.getDate() - (period === "month" ? 30 : 7));
+        from.setDate(from.getDate() - (period === "month" ? 29 : 6));
         from.setHours(0, 0, 0, 0);
       }
     }

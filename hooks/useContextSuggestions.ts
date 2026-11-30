@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ContextSuggestion } from "@/types";
 
 const MIN_CHARS = 20;
 
 /**
- * Debounced live suggestions for the journal textarea.
+ * Debounced live hashtag suggestions for the journal textarea.
  * - waits `delay` ms after the last keystroke
  * - aborts stale requests when the user keeps typing
- * - caches results per normalized text to avoid repeat embedding calls
+ * - caches results per normalized text to avoid repeat LLM calls
+ * Returns tags without "#".
  */
-export function useContextSuggestions(text: string, delay = 1000) {
-  const [suggestions, setSuggestions] = useState<ContextSuggestion[]>([]);
+export function useContextSuggestions(text: string, delay = 900) {
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const cache = useRef(new Map<string, ContextSuggestion[]>());
+  const cache = useRef(new Map<string, string[]>());
 
   useEffect(() => {
     const query = text.trim().replace(/\s+/g, " ");
@@ -43,9 +43,9 @@ export function useContextSuggestions(text: string, delay = 1000) {
           signal: controller.signal,
         });
         if (!res.ok) return; // keep previous suggestions on soft failure
-        const data: { suggestions: ContextSuggestion[] } = await res.json();
-        cache.current.set(query, data.suggestions);
-        setSuggestions(data.suggestions);
+        const data: { tags: string[] } = await res.json();
+        cache.current.set(query, data.tags);
+        setSuggestions(data.tags);
       } catch (err) {
         if ((err as Error).name !== "AbortError") console.warn("[context]", err);
       } finally {

@@ -1,4 +1,9 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {};
+import path from 'path';
 
-module.exports = nextConfig;
+const nextConfig = {
+  turbopack: {
+    root: path.resolve(),
+  },
+};
+
+export default nextConfig;

@@ -11,7 +11,7 @@ import {
   type FeedbackLLMOutput,
   type FeedbackTone,
 } from "@/lib/prompts";
-import type { BookChunk, BookInsight, InsightResponse } from "@/types";
+import { INSIGHT_FORMAT_VERSION, type BookChunk, type BookInsight, type InsightResponse } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -93,6 +93,10 @@ export async function POST(req: NextRequest) {
         systemInstruction: systemInstructionFor(body.tone === "gentle" ? "gentle" : "sharp"),
         schema: FEEDBACK_SCHEMA,
         temperature: 0.5,
+        maxOutputTokens: 2048, // compact format; headroom in case the model spends tokens thinking
+        // If the main model is congested, hand off to the lite model quickly
+        // instead of making the user wait the full 30s
+        timeoutMs: 12_000,
       }
     );
 
@@ -117,62 +121,107 @@ export async function POST(req: NextRequest) {
   }
 }
 
+/**
+ * PATCH /api/insight  { entryId, answer }
+ * Saves the user's one-line answer to the reflection question.
+ */
+export async function PATCH(req: NextRequest) {
+  const body = await req.json().catch(() => null);
+  const entryId = typeof body?.entryId === "string" ? body.entryId : null;
+  const answer = typeof body?.answer === "string" ? body.answer.replace(/\s+/g, " ").trim() : null;
+
+  if (!entryId || answer === null) {
+    return NextResponse.json({ error: "entryId and answer are required" }, { status: 400 });
+  }
+  if (answer.length > MAX_ANSWER_CHARS) {
+    return NextResponse.json({ error: `Keep it under ${MAX_ANSWER_CHARS} characters.` }, { status: 400 });
+  }
+
+  try {
+    const insight = await prisma.cBTInsight.findUnique({ where: { entryId } });
+    if (!insight) return NextResponse.json({ error: "No reflection for this entry yet" }, { status: 404 });
+
+    const rest = (insight.bookInsights ?? {}) as Record<string, unknown>;
+    const reflectionAnswer = answer || null; // empty string clears it
+    await prisma.cBTInsight.update({
+      where: { entryId },
+      data: { bookInsights: { ...rest, reflectionAnswer } as object },
+    });
+    return NextResponse.json({ reflectionAnswer });
+  } catch (error) {
+    console.error("[PATCH /api/insight]", error);
+    return NextResponse.json({ error: "Couldn't save your answer. Please try again." }, { status: 500 });
+  }
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+const MAX_ANSWER_CHARS = 280;
+
 const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+// Design rule: no emoji anywhere in AI text — strip any the model slips in
+const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+const clean = (s: string | undefined | null) => (s ?? "").replace(EMOJI, "").replace(/\s+/g, " ").trim();
+
+/** Safety net for the length limits in the prompt: keep the first `n` sentences */
+function firstSentences(s: string, n: number): string {
+  const parts = s.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) ?? [s];
+  return parts.slice(0, n).join(" ").replace(/\s+/g, " ").trim();
+}
 
 /** Validate LLM output against what we actually retrieved and what the user wrote */
 function toResponse(llm: FeedbackLLMOutput, chunks: BookChunk[], entryText: string): InsightResponse {
   const byId = new Map(chunks.map((c) => [c.id, c]));
-  const seen = new Set<string>();
   const entryNorm = normalize(entryText);
 
   const insights: BookInsight[] = [];
   for (const item of llm.insights ?? []) {
     const chunk = byId.get(item.referenceId);
-    // Drop references the model invented or repeated
-    if (!chunk || seen.has(chunk.id)) continue;
-    seen.add(chunk.id);
+    // Drop references the model invented
+    if (!chunk) continue;
 
-    const evidence = item.evidence?.trim();
-    const questions = (item.reflectionQuestions ?? []).map((q) => q.trim()).filter(Boolean).slice(0, 2);
+    const evidence = clean(item.evidence);
+    // Fall back to the stored question if the model returned none
+    // (English-only, since part of the knowledge base is Korean)
+    const question =
+      firstSentences(clean(item.reflectionQuestion), 1) ||
+      (chunk.socraticQuestions ?? []).find(isEnglish) ||
+      "";
 
     insights.push({
       chunk,
       kind: knowledgeKind(chunk),
       label: displayLabel(chunk.distortionType),
-      keyIdea: item.keyIdea.trim(),
+      keyIdea: firstSentences(clean(item.keyIdea), 1),
       // Only show "your words" if they really appear in the entry
       evidence: evidence && entryNorm.includes(normalize(evidence)) ? evidence : null,
-      whyItRelates: item.whyItRelates.trim(),
-      // Fall back to the stored question if the model returned none
-      // (English-only, since part of the knowledge base is Korean)
-      reflectionQuestions: questions.length
-        ? questions
-        : (chunk.socraticQuestions ?? []).filter(isEnglish).slice(0, 1),
+      whyItRelates: firstSentences(clean(item.whyItRelates), 2),
+      reflectionQuestion: question,
     });
+    break; // one prescription card
   }
 
   return {
-    entrySummary: llm.entrySummary.trim(),
-    analysis: llm.analysis.trim(),
+    version: INSIGHT_FORMAT_VERSION,
+    entrySummary: firstSentences(clean(llm.entrySummary), 1),
     insights,
-    closingQuestion: llm.closingQuestion?.trim() || null,
-    safetyNote: llm.safetyNote?.trim() || null,
+    safetyNote: clean(llm.safetyNote) || null,
+    reflectionAnswer: null,
     generatedAt: new Date().toISOString(),
   };
 }
 
-/** Stored rows from the old format (pre-analysis) are ignored and regenerated */
+/** Rows saved in an older format are ignored, so they get regenerated in the compact format */
 function parseStored(entrySummary: string, json: unknown): InsightResponse | null {
   const rest = json as Partial<InsightResponse> | null;
-  if (!rest || typeof rest.analysis !== "string" || !Array.isArray(rest.insights)) return null;
+  if (!rest || rest.version !== INSIGHT_FORMAT_VERSION || !Array.isArray(rest.insights)) return null;
   return {
+    version: INSIGHT_FORMAT_VERSION,
     entrySummary,
-    analysis: rest.analysis,
     insights: rest.insights,
-    closingQuestion: rest.closingQuestion ?? null,
     safetyNote: rest.safetyNote ?? null,
+    reflectionAnswer: rest.reflectionAnswer ?? null,
     generatedAt: rest.generatedAt ?? new Date().toISOString(),
   };
 }

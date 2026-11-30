@@ -165,7 +165,7 @@ export default function ProfileView({ isActive = true }: Props) {
   return (
     <div className="flex flex-col min-h-dvh bg-cream pb-24 safe-top">
       <header className="px-5 py-3">
-        <h1 className="text-base font-medium text-gray-900">You</h1>
+        <h1 className="font-serif text-[22px] text-gray-900">You</h1>
       </header>
 
       <main className="flex-1 px-5 space-y-6">
@@ -178,7 +178,7 @@ export default function ProfileView({ isActive = true }: Props) {
             <span className="text-2xl font-semibold text-green-deep">{USER_NAME[0]}</span>
           </div>
           <div className="min-w-0">
-            <h2 className="text-[26px] font-semibold text-gray-900 leading-tight">{USER_NAME}</h2>
+            <h2 className="font-serif text-[30px] text-gray-900 leading-tight">{USER_NAME}</h2>
             <p className="text-sm text-gray-400">
               {since ? `Journaling since ${since}` : "Welcome to HotelLima Journal"}
             </p>

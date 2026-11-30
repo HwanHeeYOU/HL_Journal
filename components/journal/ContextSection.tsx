@@ -3,8 +3,6 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { KIND_LABEL } from "@/lib/knowledge";
-import type { ContextSuggestion } from "@/types";
 
 const PRESETS = ["Exam", "Work", "Relationship"];
 const MAX_ITEMS = 8;
@@ -14,7 +12,8 @@ interface Props {
   /** Selected context items, stored without "#" */
   contexts: string[];
   onChange: (next: string[]) => void;
-  suggestions: ContextSuggestion[];
+  /** Live hashtag suggestions, without "#" */
+  suggestions: string[];
   loadingSuggestions: boolean;
 }
 
@@ -55,18 +54,10 @@ export default function ContextSection({ contexts, onChange, suggestions, loadin
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
-  // Suggestion chips: label first, then English tags — deduped, not already added
+  // Live hashtag chips — deduped, minus anything already added above
   const suggestionChips = Array.from(
-    new Map(
-      suggestions
-        .flatMap((s) => [
-          { text: s.label, hint: `${KIND_LABEL[s.kind]} · ${s.sourceTitle}` },
-          ...s.tags.map((t) => ({ text: t, hint: `Related to ${s.label}` })),
-        ])
-        .filter((c) => c.text && !has(c.text))
-        .map((c) => [c.text.toLowerCase(), c])
-    ).values()
-  ).slice(0, 5);
+    new Map(suggestions.filter((t) => t && !has(t)).map((t) => [t.toLowerCase(), t])).values()
+  ).slice(0, 4);
 
   const custom = contexts.filter((c) => !PRESETS.some((p) => p.toLowerCase() === c.toLowerCase()));
   const atLimit = contexts.length >= MAX_ITEMS;
@@ -185,26 +176,20 @@ export default function ContextSection({ contexts, onChange, suggestions, loadin
               <div className="flex gap-2 flex-wrap">
                 {suggestionChips.map((chip) => (
                   <button
-                    key={chip.text}
+                    key={chip}
                     type="button"
-                    onClick={() => add(chip.text)}
+                    onClick={() => add(chip)}
                     disabled={atLimit}
-                    title={chip.hint}
-                    aria-label={`Add context: ${chip.text}`}
+                    aria-label={`Add tag #${chip}`}
                     className="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm border border-dashed border-tag-green/60 text-tag-green bg-white/70 hover:bg-tag-green-bg transition-colors disabled:opacity-40"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className="w-3 h-3">
                       <path d="M12 5v14M5 12h14" strokeLinecap="round" />
                     </svg>
-                    {chip.text}
+                    #{chip}
                   </button>
                 ))}
               </div>
-              {suggestions[0] && (
-                <p className="text-[11px] text-gray-400 mt-1.5">
-                  Based on {suggestions[0].sourceTitle} · {suggestions[0].sourceAuthor}
-                </p>
-              )}
             </motion.div>
           )}
         </AnimatePresence>

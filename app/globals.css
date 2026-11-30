@@ -102,6 +102,18 @@
   background-size: 300% 300%;
   animation: gradientShift 5.2s ease infinite;
 }
+/* Happy: butter yellow — warmer and creamier than Energetic's mustard */
+.mood-gradient-happy {
+  background: linear-gradient(135deg, #fbf1d8, #f8e6bb, #fbf1d8, #fbebc8);
+  background-size: 300% 300%;
+  animation: gradientShift 5.4s ease infinite;
+}
+/* Angry: muted coral — redder than Overwhelmed's peach */
+.mood-gradient-angry {
+  background: linear-gradient(135deg, #f7e6e2, #f1d3cc, #f7e6e2, #f4dbd5);
+  background-size: 300% 300%;
+  animation: gradientShift 5.6s ease infinite;
+}
 /* ─── Voice input waveform ──────────────────────────────────────────────────── */
 @keyframes voiceBar {
   0%, 100% { transform: scaleY(0.35); }
